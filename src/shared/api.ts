@@ -7,6 +7,9 @@ import type {
   Bill,
   BillDraft,
   BillSummary,
+  Customer,
+  CustomerEntry,
+  CustomerInput,
   DateRange,
   ExportRequest,
   GstRow,
@@ -33,10 +36,22 @@ import type {
 } from './types'
 
 export interface Api {
+  customers: {
+    list(q?: string): Customer[]
+    get(id: number): Customer | null
+    save(input: CustomerInput): Customer
+    history(id: number): CustomerEntry[]
+    addCredit(id: number, amount: number, note: string): Customer
+    repay(id: number, amount: number): Customer
+  }
   items: {
     /** Exact barcode match among active items. */
     lookup(code: string): Item | null
     search(q: string, limit?: number): Item[]
+    /** Like search, but only items that have no barcode yet (to link a newly scanned barcode). */
+    searchWithoutBarcode(q: string, limit?: number): Item[]
+    /** Attach a barcode to an item that has none. */
+    setBarcode(id: number, barcode: string): Item
     list(query: ItemListQuery): ItemList
     get(id: number): Item | null
     save(input: ItemInput): Item
@@ -55,6 +70,10 @@ export interface Api {
     last(): Bill | null
     cancel(id: number): Bill
     print(id: number): Promise<PrintResult>
+  }
+  whatsapp: {
+    receipt(billId: number, phone: string): Promise<'prefilled' | 'copied'>
+    reminder(customerId: number): Promise<'prefilled' | 'copied'>
   }
   purchases: {
     create(input: PurchaseInput): Purchase

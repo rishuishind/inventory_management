@@ -15,10 +15,10 @@ import {
 import type { Item, Purchase, PurchaseLineInput, PurchaseSummary } from '@shared/types'
 import { api, errorMessage } from '../api'
 import { useApp } from '../AppContext'
-import { ItemFormDialog } from '../components/ItemFormDialog'
 import { ItemSearch } from '../components/ItemSearch'
 import { isModalOpen, Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
+import { UnknownBarcodeDialog } from '../components/UnknownBarcodeDialog'
 import { beep } from '../lib/beep'
 
 interface StockLine {
@@ -28,7 +28,7 @@ interface StockLine {
   sale: string
 }
 
-type Dialog = { type: 'newItem'; barcode: string; qty: number } | { type: 'view'; purchase: Purchase } | null
+type Dialog = { type: 'unknownBarcode'; barcode: string; qty: number } | { type: 'view'; purchase: Purchase } | null
 
 const lineAmount = (l: StockLine): number => Math.round((parseMoney(l.cost) ?? 0) * (parseQty(l.qty) ?? 0))
 
@@ -157,7 +157,7 @@ export function StockInPage() {
             onPick={add}
             onUnknown={(barcode, qty) => {
               if (settings.beep) beep('error')
-              setDialog({ type: 'newItem', barcode, qty })
+              setDialog({ type: 'unknownBarcode', barcode, qty })
             }}
             onNotFound={(term) => {
               if (settings.beep) beep('error')
@@ -269,11 +269,11 @@ export function StockInPage() {
         </aside>
       </div>
 
-      {dialog?.type === 'newItem' && (
-        <ItemFormDialog
-          initialBarcode={dialog.barcode}
+      {dialog?.type === 'unknownBarcode' && (
+        <UnknownBarcodeDialog
+          barcode={dialog.barcode}
           hideOpeningStock
-          onSaved={(item) => add(item, dialog.qty)}
+          onItem={(item) => add(item, dialog.qty)}
           onClose={() => {
             setDialog(null)
             focusSearch()

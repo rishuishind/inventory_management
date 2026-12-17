@@ -6,16 +6,17 @@ import type { Bill, Item } from '@shared/types'
 import { api, errorMessage } from '../../api'
 import { useApp } from '../../AppContext'
 import { useConfirm } from '../../components/Confirm'
-import { ItemFormDialog } from '../../components/ItemFormDialog'
 import { ItemSearch } from '../../components/ItemSearch'
 import { isModalOpen } from '../../components/Modal'
 import { useToast } from '../../components/Toast'
+import { UnknownBarcodeDialog } from '../../components/UnknownBarcodeDialog'
+import { openReceiptWhatsApp } from '../../components/WhatsAppActions'
 import { beep } from '../../lib/beep'
 import { DiscountDialog } from './DiscountDialog'
 import { PaymentDialog } from './PaymentDialog'
 import { useCart } from './useCart'
 
-type Dialog = { type: 'pay' } | { type: 'discount' } | { type: 'newItem'; barcode: string; qty: number } | null
+type Dialog = { type: 'pay' } | { type: 'discount' } | { type: 'unknownBarcode'; barcode: string; qty: number } | null
 
 function isTypingTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
@@ -47,7 +48,9 @@ export function BillingPage() {
   const totalQty = cart.lines.reduce((a, l) => a + l.qty, 0)
 
   const focusSearch = useCallback(() => {
-    window.setTimeout(() => searchRef.current?.focus(), 0)
+    window.setTimeout(() => {
+      if (!isModalOpen()) searchRef.current?.focus()
+    }, 0)
   }, [])
 
   const loadQuick = useCallback(() => {
@@ -81,7 +84,7 @@ export function BillingPage() {
 
   function onUnknown(barcode: string, qty: number): void {
     if (settings.beep) beep('error')
-    setDialog({ type: 'newItem', barcode, qty })
+    setDialog({ type: 'unknownBarcode', barcode, qty })
   }
 
   function onNotFound(term: string): void {
@@ -117,11 +120,17 @@ export function BillingPage() {
     focusSearch()
   }
 
-  function onPaid(bill: Bill, print: boolean): void {
+  function onPaid(bill: Bill, print: boolean, whatsapp: boolean): void {
     setDialog(null)
     cart.clear()
     refreshToday()
     toast(`Bill ${bill.billNo} saved · ${formatRupees(bill.total)}`, 'success')
+    if (whatsapp) {
+      void openReceiptWhatsApp(bill.id, bill.customerPhone).then(
+        (instruction) => toast(instruction),
+        (err: unknown) => toast(`Bill saved. ${errorMessage(err)} Try WhatsApp again from Bills.`, 'error')
+      )
+    }
     if (print) void printBill(bill.id)
     focusSearch()
   }
@@ -385,10 +394,10 @@ export function BillingPage() {
           onClose={closeDialog}
         />
       )}
-      {dialog?.type === 'newItem' && (
-        <ItemFormDialog
-          initialBarcode={dialog.barcode}
-          onSaved={(item) => {
+      {dialog?.type === 'unknownBarcode' && (
+        <UnknownBarcodeDialog
+          barcode={dialog.barcode}
+          onItem={(item) => {
             addItem(item, dialog.qty)
             if (item.quick) loadQuick()
           }}

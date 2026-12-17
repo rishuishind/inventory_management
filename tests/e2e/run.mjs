@@ -3,6 +3,8 @@
 // of every screen to tests/e2e/output/. Run with: npm run e2e
 // To test a packaged build instead: E2E_EXECUTABLE="dist/mac-arm64/Canteen POS.app/Contents/MacOS/Canteen POS" node tests/e2e/run.mjs
 import assert from 'node:assert/strict'
+import { checkWhatsApp } from './whatsapp.mjs'
+import { checkCustomerCredit } from './customer-credit.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -52,6 +54,8 @@ try {
   await call('items.save', { ...base, name: 'Parle-G 100g', barcode: '8901719101038', salePrice: 1000, costPrice: 850, gstRate: 5, openingStock: 40 })
   await call('items.save', { ...base, name: 'Cola 250ml', barcode: '8901764012273', salePrice: 4000, costPrice: 3100, gstRate: 40, openingStock: 3, category: 'Drinks' })
   await call('items.save', { ...base, name: 'loose_tea', barcode: null, salePrice: 1000, gstRate: 5, openingStock: 0, quick: true, trackStock: false, category: 'Tea & Coffee', unit: 'cup' })
+  // Like an item imported from a list that had no barcode column.
+  await call('items.save', { ...base, name: 'Imported Biscuit 100g', barcode: null, salePrice: 3000, gstRate: 18, openingStock: 10 })
   await call('items.save', { ...base, name: 'Samosa', barcode: null, salePrice: 1500, gstRate: 5, openingStock: 0, quick: true, trackStock: false, category: 'Food', unit: 'plate' })
   // Re-open billing so it picks up the new shop name and quick buttons.
   await page.reload()
@@ -105,9 +109,12 @@ try {
   await scan('8901491101831')
   await page.waitForFunction(() => document.querySelector('.cart-table tbody tr .stepper input')?.value === '3')
 
-  step('unknown barcode opens New item with the barcode filled in')
+  step('a brand-new barcode asks which item it is; Ctrl+N opens New item with the barcode filled in')
   await scan('8906000000019')
-  await page.waitForSelector('.modal')
+  await page.waitForSelector('.modal h2:text("New barcode")')
+  assert.equal(await page.locator('.barcode-chip').innerText(), '8906000000019')
+  await page.keyboard.press('Control+n')
+  await page.waitForSelector('.modal h2:text("New item")')
   assert.equal(await page.locator('.modal input.mono').inputValue(), '8906000000019')
   await page.keyboard.type('Kurkure Masala 40g')
   await page.locator('.modal label', { hasText: 'Sale price' }).locator('input').fill('20')
@@ -175,6 +182,27 @@ try {
   await rows.first().waitFor()
   await page.reload()
   await page.waitForSelector('.cart-table tbody tr')
+  assert.equal(await rows.count(), 1)
+  await page.locator('.totals-actions button', { hasText: 'Clear bill' }).click()
+  await page.locator('.modal .btn.danger').click()
+  await page.waitForSelector('.cart .empty')
+
+  step('scanning a barcode no item has yet: pick the item once, then the next scan just works')
+  await scan('8909999000011')
+  await page.waitForSelector('.modal h2:text("New barcode")')
+  await page.keyboard.type('imported bisc', { delay: 20 })
+  await page.waitForSelector('.link-list li')
+  assert.equal(await page.locator('.link-list li').count(), 1)
+  await shot(page, '02b-unknown-barcode-link')
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('.modal', { state: 'detached' })
+  await page.waitForFunction(() => document.querySelectorAll('.cart-table tbody tr').length === 1)
+  assert.match(await rows.first().innerText(), /Imported Biscuit 100g/)
+  const linkedItem = await call('items.lookup', '8909999000011')
+  assert.equal(linkedItem.name, 'Imported Biscuit 100g')
+  assert.equal(linkedItem.stock, 10)
+  await scan('8909999000011')
+  await page.waitForFunction(() => document.querySelector('.cart-table tbody tr .stepper input')?.value === '2')
   assert.equal(await rows.count(), 1)
   await page.locator('.totals-actions button', { hasText: 'Clear bill' }).click()
   await page.locator('.modal .btn.danger').click()
@@ -260,6 +288,12 @@ try {
   const summary = await call('reports.summary', { from: '2000-01-01', to: '2999-12-31' })
   assert.equal(summary.bills, 0)
   assert.equal(summary.cancelled, 1)
+
+  step('customer credit sales, partial repayment, reminder availability and cancellation')
+  await checkCustomerCredit({ page, call, shot, base })
+
+  step('WhatsApp receipts and reminders, including a browser failure after saving')
+  await checkWhatsApp({ app, page, call })
 
   console.log('\nAll end-to-end checks passed. Screenshots in tests/e2e/output/')
 } catch (err) {

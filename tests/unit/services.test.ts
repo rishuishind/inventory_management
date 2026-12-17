@@ -6,6 +6,8 @@ import * as XLSX from 'xlsx'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, type ItemInput, type Settings } from '@shared/types'
 import { type DB, openDatabase, SCHEMA_VERSION, schemaVersion } from '../../src/main/db/database'
+import { migrations } from '../../src/main/db/schema'
+import { addCustomerCredit, customerHistory, getCustomer, listCustomers, repayCustomer, saveCustomer } from '../../src/main/services/customers'
 import { backupDatabase, inspectBackup } from '../../src/main/services/backup'
 import { writeWorkbook } from '../../src/main/services/exporter'
 import { cancelBill, createBill, getBill, lastBill, listBills } from '../../src/main/services/bills'
@@ -17,7 +19,8 @@ import {
   lookupBarcode,
   removeItem,
   saveItem,
-  searchItems
+  searchItems,
+  setItemBarcode
 } from '../../src/main/services/items'
 import { createPurchase } from '../../src/main/services/purchases'
 import { gstReport, itemSales, salesSummary, stockReport, todayStats } from '../../src/main/services/reports'
@@ -74,6 +77,49 @@ describe('database file', () => {
     // The next bill continues the numbering instead of starting again.
     const next = createBill(db, { lines: [{ itemId: lays.id, qty: 1, price: 2000 }], discount: 0, paymentMode: 'upi', tendered: null }, settings, day)
     expect(next.billNo).toBe('2026-27/2')
+  })
+
+  it('upgrades a version 1 shop file with its existing bills and bill sequence intact', () => {
+    db.close()
+    const file = path.join(dir, 'old-shop.db')
+    const old = new DatabaseSync(file)
+    old.exec(migrations[0])
+    old.exec(`INSERT INTO bills (id, bill_no, fy, seq, created_at, subtotal, taxable, total, payment_mode, gst_mode, prices_include_gst)
+      VALUES (8,'2026-27/8','2026-27',8,'2026-11-07 11:00:00',4800,4800,4800,'cash','none',1);
+      PRAGMA user_version = 1`)
+    old.close()
+    db = openDatabase(file)
+    expect(getBill(db, 8)).toMatchObject({ total: 4800, status: 'paid', customerId: null, customerPhone: '' })
+    const milk = saveItem(db, item())
+    const customer = saveCustomer(db, { name: 'Laxmi Devi', phone: '' })
+    const bill = createBill(db, { lines: [{ itemId: milk.id, qty: 1, price: 4800 }], discount: 0,
+      paymentMode: 'credit', customerId: customer.id, tendered: null }, settings, day)
+    expect(bill.billNo).toBe('2026-27/9')
+    expect(getCustomer(db, customer.id)?.balance).toBe(4800)
+  })
+
+  it('upgrades a version 2 ledger and preserves its bill links and repayments', () => {
+    db.close()
+    const file = path.join(dir, 'old-ledger.db')
+    const old = new DatabaseSync(file)
+    old.exec(migrations[0])
+    old.exec(migrations[1])
+    old.exec(`INSERT INTO customers (id, name) VALUES (3, 'Laxmi Devi');
+      INSERT INTO bills (id, bill_no, fy, seq, created_at, subtotal, taxable, total, payment_mode,
+        gst_mode, prices_include_gst, status, customer_id, customer_name)
+      VALUES (8,'2026-27/8','2026-27',8,'2026-11-07 11:00:00',4800,4800,4800,'credit','none',1,'credit',3,'Laxmi Devi');
+      INSERT INTO customer_entries (id, customer_id, created_at, kind, amount, bill_id) VALUES
+        (5,3,'2026-11-07 11:00:00','sale',4800,8), (6,3,'2026-11-07 12:00:00','payment',-1000,NULL);
+      PRAGMA user_version = 2`)
+    old.close()
+    db = openDatabase(file)
+    expect(getCustomer(db, 3)?.balance).toBe(3800)
+    expect(customerHistory(db, 3)).toMatchObject([
+      { id: 6, kind: 'payment', amount: -1000, billNo: null, note: '' },
+      { id: 5, kind: 'sale', amount: 4800, billNo: '2026-27/8', note: '' }
+    ])
+    expect(addCustomerCredit(db, 3, 500, '').balance).toBe(4300)
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
   })
 
   it('refuses a database made by a newer version instead of damaging it', () => {
@@ -139,6 +185,38 @@ describe('items', () => {
     expect(adjustStock(db, { itemId: lays.id, mode: 'set', qty: 7, reason: 'Count' }).stock).toBe(7)
     expect(adjustStock(db, { itemId: lays.id, mode: 'add', qty: -2, reason: 'Damaged' }).stock).toBe(5)
     expect(stockHistory(db, lays.id).map((m) => m.change)).toEqual([-2, -3, 10])
+  })
+})
+
+describe('linking a scanned barcode to an item that has none (items imported without barcodes)', () => {
+  it('finds only items without a barcode and saves the scanned code on the chosen one', () => {
+    saveItem(db, item({ name: 'Lays Classic 50g', barcode: '8901491101831' }))
+    const plain = saveItem(db, item({ name: 'Lays Magic Masala 50g', barcode: null, openingStock: 12, salePrice: 2000 }))
+    saveItem(db, item({ name: 'Lays Salted 50g', barcode: null }))
+
+    expect(searchItems(db, 'lays', 10).map((i) => i.name)).toHaveLength(3)
+    expect(searchItems(db, 'lays', 10, { withoutBarcode: true }).map((i) => i.name)).toEqual([
+      'Lays Magic Masala 50g',
+      'Lays Salted 50g'
+    ])
+
+    const linked = setItemBarcode(db, plain.id, ' 8901491102005 ')
+    expect(linked).toMatchObject({ barcode: '8901491102005', stock: 12, salePrice: 2000 })
+    expect(lookupBarcode(db, '8901491102005')?.id).toBe(plain.id)
+    // It no longer shows up as "needs a barcode".
+    expect(searchItems(db, 'magic', 10, { withoutBarcode: true })).toHaveLength(0)
+  })
+
+  it('is harmless when repeated and refuses mistakes', () => {
+    const a = saveItem(db, item({ name: 'A', barcode: null }))
+    const b = saveItem(db, item({ name: 'B', barcode: null }))
+    setItemBarcode(db, a.id, '111')
+    expect(setItemBarcode(db, a.id, '111').barcode).toBe('111')
+    expect(() => setItemBarcode(db, a.id, '222')).toThrow(/already has the barcode 111/)
+    expect(() => setItemBarcode(db, b.id, '111')).toThrow(/already used by "A"/)
+    expect(() => setItemBarcode(db, b.id, '   ')).toThrow(/empty/)
+    expect(() => setItemBarcode(db, 99999, '333')).toThrow(/not found/)
+    expect(getItem(db, b.id)?.barcode).toBeNull()
   })
 })
 
@@ -210,6 +288,87 @@ describe('bills', () => {
   })
 })
 
+describe('customer credit', () => {
+  it('adds unbilled purchases to the account without creating sales or changing stock', () => {
+    const milk = saveItem(db, item())
+    const customer = saveCustomer(db, { name: 'Laxmi Devi', phone: '' })
+    for (const amount of [0, -100, 0.5, Infinity]) {
+      expect(() => addCustomerCredit(db, customer.id, amount, '')).toThrow(/greater than zero/)
+    }
+    expect(() => addCustomerCredit(db, customer.id + 1, 2000, '')).toThrow(/not found/i)
+    expect(addCustomerCredit(db, customer.id, 4825, ' Loose items ').balance).toBe(4825)
+    expect(repayCustomer(db, customer.id, 1000).balance).toBe(3825)
+    expect(customerHistory(db, customer.id)[1]).toMatchObject({
+      kind: 'manual_charge', amount: 4825, billId: null, billNo: null, note: 'Loose items'
+    })
+    expect(lastBill(db)).toBeNull()
+    expect(getItem(db, milk.id)?.stock).toBe(10)
+    expect(salesSummary(db, { from: '2000-01-01', to: '2999-12-31' })).toMatchObject({ bills: 0, total: 0 })
+  })
+
+  it('carries purchases across days, records repayments once as collections, and reverses cancelled sales', () => {
+    const milk = saveItem(db, item())
+    const laxmi = saveCustomer(db, { name: 'Laxmi Devi', phone: '9876543210' })
+    const draft = { customerId: laxmi.id, discount: 0, tendered: null, paymentMode: 'credit' as const }
+    const first = createBill(db, { ...draft, lines: [{ itemId: milk.id, qty: 1, price: 4800 }] }, settings, day)
+    const tomorrow = new Date(2026, 10, 8)
+    const second = createBill(db, { ...draft, lines: [{ itemId: milk.id, qty: 1, price: 40000 }] }, settings, tomorrow)
+    expect(getCustomer(db, laxmi.id)?.balance).toBe(44800)
+    expect(repayCustomer(db, laxmi.id, 42000).balance).toBe(2800)
+    expect(() => repayCustomer(db, laxmi.id, 2801)).toThrow(/more than/)
+    expect(salesSummary(db, { ...today, to: '2026-11-08' })).toMatchObject({ credit: 44800, total: 44800, cash: 0 })
+    expect(todayStats(db, day)).toEqual({ bills: 1, total: 4800 })
+    saveCustomer(db, { id: laxmi.id, name: 'Laxmi', phone: '' })
+    expect(getBill(db, first.id)).toMatchObject({ customerName: 'Laxmi Devi', customerPhone: '+919876543210' })
+    const cancelled = cancelBill(db, second.id, tomorrow)
+    expect(cancelled.status).toBe('cancelled')
+    expect(getItem(db, milk.id)?.stock).toBe(9)
+    expect(() => cancelBill(db, second.id)).toThrow(/already cancelled/)
+    expect(getCustomer(db, laxmi.id)?.balance).toBe(-37200)
+    expect(customerHistory(db, laxmi.id).map(e => [e.kind, e.amount, e.billNo])).toEqual([
+      ['cancel', -40000, second.billNo], ['payment', -42000, null], ['sale', 40000, second.billNo], ['sale', 4800, first.billNo]
+    ])
+  })
+
+  it('separates namesakes, includes existing debt, and rejects invalid payments', () => {
+    const first = saveCustomer(db, { name: 'Laxmi Devi', phone: '', openingBalance: 5600 })
+    const second = saveCustomer(db, { name: 'Laxmi Devi', phone: '9876543210' })
+    expect(listCustomers(db, 'laxmi').map(c => c.id)).toEqual([first.id, second.id])
+    expect(listCustomers(db, '987654')).toEqual([second])
+    expect(customerHistory(db, first.id)[0]).toMatchObject({ kind: 'opening', amount: 5600 })
+    for (const amount of [0, -1, 0.5, Infinity]) expect(() => repayCustomer(db, first.id, amount)).toThrow()
+    expect(() => saveCustomer(db, { ...first, openingBalance: 100 })).toThrow(/new account/)
+    expect(repayCustomer(db, first.id, 5600).balance).toBe(0)
+    expect(customerHistory(db, second.id)).toEqual([])
+    expect(salesSummary(db, today).total).toBe(0)
+  })
+
+  it('rolls back both stock and the credit entry if the bill cannot finish saving', () => {
+    const milk = saveItem(db, item())
+    const customer = saveCustomer(db, { name: 'Laxmi Devi', phone: '' })
+    db.exec(`CREATE TRIGGER fail_stock BEFORE INSERT ON stock_movements
+      BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END`)
+    expect(() => createBill(db, { customerId: customer.id, lines: [{ itemId: milk.id, qty: 1, price: 4800 }],
+      paymentMode: 'credit', discount: 0, tendered: null }, settings, day)).toThrow(/write failure/)
+    expect(customerHistory(db, customer.id)).toEqual([])
+    expect(getCustomer(db, customer.id)?.balance).toBe(0)
+    expect(getItem(db, milk.id)?.stock).toBe(10)
+    expect(listBills(db, today)).toEqual([])
+  })
+
+  it('requires a valid account for credit and allows a walk-in phone on a cash bill', () => {
+    const milk = saveItem(db, item())
+    const draft = { lines: [{ itemId: milk.id, qty: 1, price: 4800 }], paymentMode: 'credit' as const, discount: 0, tendered: null }
+    expect(() => createBill(db, draft, settings, day)).toThrow(/customer/i)
+    expect(() => createBill(db, { ...draft, customerId: 7 }, settings, day)).toThrow(/not found/)
+    expect(getItem(db, milk.id)?.stock).toBe(10)
+    expect(listBills(db, today)).toHaveLength(0)
+    expect(createBill(db, { ...draft, paymentMode: 'cash', customerPhone: '9876543210' }, settings, day))
+      .toMatchObject({ customerId: null, customerPhone: '+919876543210', status: 'paid' })
+    expect(listCustomers(db)).toEqual([])
+  })
+})
+
 describe('purchases', () => {
   it('adds stock and updates cost and sale price', () => {
     const lays = saveItem(db, item())
@@ -233,7 +392,7 @@ describe('reports', () => {
 
     const s = salesSummary(db, today)
     expect(s).toMatchObject({ bills: 2, total: 8000, cash: 4000, upi: 4000, card: 0, cost: 2 * 1600 + 3000 })
-    expect(s.days).toEqual([{ date: '2026-11-07', bills: 2, total: 8000, cash: 4000, upi: 4000, card: 0 }])
+    expect(s.days).toEqual([{ date: '2026-11-07', bills: 2, total: 8000, cash: 4000, upi: 4000, card: 0, credit: 0 }])
 
     const gst = gstReport(db, today)
     expect(gst.map((g) => g.rate)).toEqual([5, 40])

@@ -57,6 +57,9 @@ tests/unit/     vitest;  tests/e2e/run.mjs  Playwright
 - **Bills are snapshots.** `bill_items` copy name, price, cost, HSN and GST rate; `bills` copy the
   GST mode. Later item edits must not change old bills. Cancelled bills keep their number and
   return stock; they are never deleted.
+- **Customer credit** uses signed integer paise in `customer_entries`. A credit sale posts its bill
+  and charge together. Cancellation reverses both stock and the charge. Payments settle the customer's
+  account and never count as sales. WhatsApp opens a draft after saving the bill.
 - **Items with history are hidden, not deleted** (`removeItem`).
 - **Selling is never blocked by stock.** Stock may go negative; the UI only warns, and only for items
   with `trackStock` on (tea/samosa-style items turn it off).
@@ -73,6 +76,10 @@ tests/unit/     vitest;  tests/e2e/run.mjs  Playwright
   handle Enter/Tab as scan end, queue scans in order, and never lose a digit. Keep the keyboard flow
   working (F1-F6 pages, F12 pay, F8 discount, F9 reprint). New dialogs use `components/Modal` so
   `isModalOpen()` stops page shortcuts, and focus moves into the dialog on open.
+- **Unknown barcodes** (billing and Stock In) open `components/UnknownBarcodeDialog`: first "which item
+  is it?" (`items.searchWithoutBarcode` + `items.setBarcode`, which refuses to overwrite an existing
+  barcode), and only then the New item form. Excel imports often have no barcodes, so this link
+  step is how the catalogue gets its barcodes. Do not replace it with an always-new-item form.
 - The unsaved bill is persisted in `localStorage` (`canteen.cart.v1`) so a crash or power cut
   does not lose it. Restoring a backup clears it.
 - **Theme is a tricolour palette defined as CSS variables** at the top of `styles.css` (navy,
@@ -99,7 +106,7 @@ hand, and installing over an old version keeps the data.
 
 ## Not done yet / open questions
 
-- Customer credit (udhaar), cashier logins, barcode label printing, B2B GST invoices: not built.
+- Cashier logins, barcode label printing, B2B GST invoices: not built.
 - No per-bill price override on the billing screen (price comes from the item).
 - Printing is verified only through the on-screen preview. Real thermal-printer behaviour
   (paper size, cutter, driver quirks) is untested; `Settings > Use the printer's own paper size`

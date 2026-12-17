@@ -1,4 +1,4 @@
-import { BarChart3, Boxes, type LucideIcon, PackagePlus, ReceiptText, Settings as SettingsIcon, ShoppingCart } from 'lucide-react'
+import { BarChart3, Boxes, type LucideIcon, PackagePlus, ReceiptText, Settings as SettingsIcon, ShoppingCart, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { formatRupees, plural } from '@shared/format'
 import { AppProvider, useApp } from './AppContext'
@@ -7,12 +7,13 @@ import { isModalOpen } from './components/Modal'
 import { ToastProvider } from './components/Toast'
 import { BillingPage } from './pages/billing/BillingPage'
 import { BillsPage } from './pages/BillsPage'
+import { CustomersPage } from './pages/CustomersPage'
 import { ItemsPage } from './pages/items/ItemsPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { StockInPage } from './pages/StockInPage'
 
-type Page = 'billing' | 'items' | 'stockin' | 'bills' | 'reports' | 'settings'
+type Page = 'billing' | 'items' | 'stockin' | 'bills' | 'reports' | 'settings' | 'customers'
 
 const NAV: { id: Page; label: string; key: string; Icon: LucideIcon }[] = [
   { id: 'billing', label: 'Billing', key: 'F1', Icon: ShoppingCart },
@@ -20,7 +21,8 @@ const NAV: { id: Page; label: string; key: string; Icon: LucideIcon }[] = [
   { id: 'stockin', label: 'Stock In', key: 'F3', Icon: PackagePlus },
   { id: 'bills', label: 'Bills', key: 'F4', Icon: ReceiptText },
   { id: 'reports', label: 'Reports', key: 'F5', Icon: BarChart3 },
-  { id: 'settings', label: 'Settings', key: 'F6', Icon: SettingsIcon }
+  { id: 'settings', label: 'Settings', key: 'F6', Icon: SettingsIcon },
+  { id: 'customers', label: 'Customers', key: 'F7', Icon: Users }
 ]
 
 function Clock() {
@@ -97,6 +99,7 @@ function Shell() {
         {page === 'stockin' && <StockInPage />}
         {page === 'bills' && <BillsPage />}
         {page === 'reports' && <ReportsPage />}
+        {page === 'customers' && <CustomersPage />}
         {page === 'settings' && <SettingsPage />}
       </main>
     </div>

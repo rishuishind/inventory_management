@@ -1095,7 +1095,7 @@ code,
 
 .pay-modes {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 10px;
 }
 
@@ -1151,6 +1151,41 @@ code,
   border-radius: 10px;
   background: var(--warning-soft);
   color: var(--warning);
+}
+
+.customer-choices {
+  max-height: 44vh;
+  overflow-y: auto;
+}
+
+.customer-choices button, .pay-account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+}
+
+.customer-choices button {
+  width: 100%;
+  background: var(--panel);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  cursor: pointer;
+}
+
+.customer-choices button:is(:hover, :focus-visible), .pay-account {
+  background: var(--primary-soft);
+}
+
+.customer-choices small {
+  display: block;
+  color: var(--muted);
+}
+
+.pay-account {
+  border-radius: 8px;
 }
 
 /* ---------- modal ---------- */
@@ -1255,6 +1290,10 @@ code,
   width: 70px;
 }
 
+.alert .alert-icon {
+  flex: none;
+}
+
 .alert {
   display: flex;
   gap: 8px;
@@ -1289,6 +1328,65 @@ code,
 
 .import-result p {
   font-size: 16px;
+}
+
+/* ---------- unknown barcode ---------- */
+
+.barcode-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+}
+
+.barcode-chip {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--navy-deep);
+}
+
+.link-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.link-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.link-list button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 96px;
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+  padding: 11px 14px;
+  border: 0;
+  background: #fff;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link-list button.active {
+  background: var(--primary-soft);
+}
+
+.link-list .name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.link-list .price {
+  font-weight: 650;
+  text-align: right;
 }
 
 /* ---------- toasts ---------- */

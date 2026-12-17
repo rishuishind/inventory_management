@@ -34,14 +34,14 @@ function wordMatch(q: string): { sql: string; params: string[] } {
   }
 }
 
-export function searchItems(db: DB, q: string, limit = 10): Item[] {
+export function searchItems(db: DB, q: string, limit = 10, opts: { withoutBarcode?: boolean } = {}): Item[] {
   const term = q.trim()
   if (!term) return []
   const match = wordMatch(term)
   return db
     .prepare(
       `SELECT ${ITEM_COLUMNS} FROM items
-       WHERE active = 1 AND ${match.sql}
+       WHERE active = 1 ${opts.withoutBarcode ? 'AND barcode IS NULL' : ''} AND ${match.sql}
        ORDER BY CASE WHEN barcode = ? THEN 0
                      WHEN name = ? COLLATE NOCASE THEN 1
                      WHEN name LIKE ? ESCAPE '\\' THEN 2
@@ -51,6 +51,26 @@ export function searchItems(db: DB, q: string, limit = 10): Item[] {
     )
     .all(...match.params, term, term, `${likeEscape(term)}%`, limit)
     .map(toItem)
+}
+
+/**
+ * Attach a scanned barcode to an item that has none, e.g. one imported from a list without
+ * barcodes. An item that already has a different barcode is refused, so a stale screen can
+ * never silently replace a working barcode.
+ */
+export function setItemBarcode(db: DB, id: number, barcode: string, now = new Date()): Item {
+  const code = barcode.trim()
+  if (!code) throw new Error('The barcode is empty')
+  const item = getItem(db, id)
+  if (!item) throw new Error('Item not found')
+  if (item.barcode === code) return item
+  if (item.barcode) throw new Error(`"${item.name}" already has the barcode ${item.barcode}`)
+  const dup = db.prepare('SELECT name FROM items WHERE barcode = ? AND id != ?').get(code, id) as
+    | { name: string }
+    | undefined
+  if (dup) throw new Error(`Barcode ${code} is already used by "${dup.name}"`)
+  db.prepare('UPDATE items SET barcode = ?, updated_at = ? WHERE id = ?').run(code, toLocalDateTime(now), id)
+  return getItem(db, id)!
 }
 
 export function listItems(db: DB, query: ItemListQuery): ItemList {

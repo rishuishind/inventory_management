@@ -5,11 +5,12 @@ import type { DB } from '../db/database'
 import { ITEM_COLUMNS, toItem } from './items'
 import { rangeBounds } from './range'
 
-const PAID_IN_RANGE = `b.status = 'paid' AND b.created_at >= ? AND b.created_at < ?`
+const SALES_IN_RANGE = `b.status IN ('paid', 'credit') AND b.created_at >= ? AND b.created_at < ?`
 
 const MODE_SUMS = `SUM(CASE WHEN b.payment_mode = 'cash' THEN b.total ELSE 0 END) AS cash,
   SUM(CASE WHEN b.payment_mode = 'upi' THEN b.total ELSE 0 END) AS upi,
-  SUM(CASE WHEN b.payment_mode = 'card' THEN b.total ELSE 0 END) AS card`
+  SUM(CASE WHEN b.payment_mode = 'card' THEN b.total ELSE 0 END) AS card,
+  SUM(CASE WHEN b.payment_mode = 'credit' THEN b.total ELSE 0 END) AS credit`
 
 type Numbers<T> = { [K in keyof T]: number | null }
 
@@ -20,7 +21,7 @@ export function salesSummary(db: DB, range: DateRange): SalesSummary {
       `SELECT COUNT(*) AS bills, SUM(b.subtotal) AS subtotal, SUM(b.discount) AS discount, SUM(b.taxable) AS taxable,
               SUM(b.cgst) AS cgst, SUM(b.sgst) AS sgst, SUM(b.round_off) AS roundOff, SUM(b.total) AS total,
               ${MODE_SUMS}
-       FROM bills b WHERE ${PAID_IN_RANGE}`
+       FROM bills b WHERE ${SALES_IN_RANGE}`
     )
     .get(...bounds) as Numbers<Omit<SalesSummary, 'days' | 'cancelled' | 'cost'>>
   const { cancelled } = db
@@ -29,13 +30,13 @@ export function salesSummary(db: DB, range: DateRange): SalesSummary {
   const { cost } = db
     .prepare(
       `SELECT SUM(ROUND(bi.cost_price * bi.qty)) AS cost
-       FROM bill_items bi JOIN bills b ON b.id = bi.bill_id WHERE ${PAID_IN_RANGE}`
+       FROM bill_items bi JOIN bills b ON b.id = bi.bill_id WHERE ${SALES_IN_RANGE}`
     )
     .get(...bounds) as { cost: number | null }
   const days = db
     .prepare(
       `SELECT substr(b.created_at, 1, 10) AS date, COUNT(*) AS bills, SUM(b.total) AS total, ${MODE_SUMS}
-       FROM bills b WHERE ${PAID_IN_RANGE}
+       FROM bills b WHERE ${SALES_IN_RANGE}
        GROUP BY date ORDER BY date`
     )
     .all(...bounds)
@@ -53,6 +54,7 @@ export function salesSummary(db: DB, range: DateRange): SalesSummary {
     cash: t.cash ?? 0,
     upi: t.upi ?? 0,
     card: t.card ?? 0,
+    credit: t.credit ?? 0,
     cost: Math.round(cost ?? 0),
     days
   }
@@ -67,7 +69,7 @@ export function itemSales(db: DB, range: DateRange): ItemSalesRow[] {
        FROM bill_items bi
        JOIN bills b ON b.id = bi.bill_id
        LEFT JOIN items i ON i.id = bi.item_id
-       WHERE ${PAID_IN_RANGE}
+       WHERE ${SALES_IN_RANGE}
        GROUP BY bi.item_id
        ORDER BY sales DESC, qty DESC, name COLLATE NOCASE`
     )
@@ -84,7 +86,7 @@ export function gstReport(db: DB, range: DateRange): GstRow[] {
     .prepare(
       `SELECT bi.gst_rate AS rate, SUM(bi.taxable) AS taxable, SUM(bi.tax) AS tax
        FROM bill_items bi JOIN bills b ON b.id = bi.bill_id
-       WHERE ${PAID_IN_RANGE} AND b.gst_mode = 'regular'
+       WHERE ${SALES_IN_RANGE} AND b.gst_mode = 'regular'
        GROUP BY bi.gst_rate ORDER BY bi.gst_rate`
     )
     .all(...rangeBounds(range))
@@ -110,7 +112,7 @@ export function stockReport(db: DB): StockRow[] {
 export function todayStats(db: DB, now = new Date()): TodayStats {
   const today = toLocalDate(now)
   const row = db
-    .prepare(`SELECT COUNT(*) AS bills, SUM(b.total) AS total FROM bills b WHERE ${PAID_IN_RANGE}`)
+    .prepare(`SELECT COUNT(*) AS bills, SUM(b.total) AS total FROM bills b WHERE ${SALES_IN_RANGE}`)
     .get(...rangeBounds({ from: today, to: today })) as { bills: number; total: number | null }
   return { bills: row.bills, total: row.total ?? 0 }
 }

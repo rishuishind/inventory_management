@@ -33,6 +33,9 @@ export function Modal({ title, onClose, children, footer, width = 520 }: ModalPr
   // Registered during layout so page shortcuts see the dialog before the next key press.
   useLayoutEffect(() => {
     stack.push(id)
+    // Modal portals sit outside the app shell. Keep Tab and delayed scanner focus inside the dialog.
+    const app = document.querySelector<HTMLElement>('.app')
+    if (app) app.inert = true
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape' && stack[stack.length - 1] === id) {
         e.preventDefault()
@@ -43,6 +46,7 @@ export function Modal({ title, onClose, children, footer, width = 520 }: ModalPr
     return () => {
       window.removeEventListener('keydown', onKey)
       stack.splice(stack.indexOf(id), 1)
+      if (app && !stack.length) app.inert = false
     }
   }, [id])
 

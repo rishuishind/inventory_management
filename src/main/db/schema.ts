@@ -105,5 +105,49 @@ export const migrations: string[] = [
     note        TEXT    NOT NULL DEFAULT ''
   );
   CREATE INDEX stock_movements_item ON stock_movements (item_id, id);
+  `,
+  `
+  CREATE TABLE customers (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX customers_name ON customers (name COLLATE NOCASE);
+  ALTER TABLE bills ADD COLUMN customer_id INTEGER REFERENCES customers (id);
+  ALTER TABLE bills ADD COLUMN customer_name TEXT NOT NULL DEFAULT '';
+  ALTER TABLE bills ADD COLUMN customer_phone TEXT NOT NULL DEFAULT '';
+
+  CREATE TABLE customer_entries (
+    id INTEGER PRIMARY KEY,
+    customer_id INTEGER NOT NULL REFERENCES customers (id),
+    created_at TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('opening','sale','cancel','payment')),
+    amount INTEGER NOT NULL CHECK (typeof(amount) = 'integer'),
+    bill_id INTEGER REFERENCES bills (id),
+    CHECK ((kind IN ('sale','cancel')) = (bill_id IS NOT NULL)),
+    CHECK (CASE WHEN kind IN ('opening','sale') THEN amount >= 0 ELSE amount <= 0 END),
+    UNIQUE (bill_id, kind)
+  );
+  CREATE INDEX customer_entries_customer ON customer_entries (customer_id, id);
+  `,
+  `
+  CREATE TABLE customer_entries_new (
+    id INTEGER PRIMARY KEY,
+    customer_id INTEGER NOT NULL REFERENCES customers (id),
+    created_at TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('opening','sale','cancel','payment','manual_charge')),
+    amount INTEGER NOT NULL CHECK (typeof(amount) = 'integer'),
+    bill_id INTEGER REFERENCES bills (id),
+    note TEXT NOT NULL DEFAULT '',
+    CHECK ((kind IN ('sale','cancel')) = (bill_id IS NOT NULL)),
+    CHECK (CASE WHEN kind IN ('opening','sale') THEN amount >= 0
+                WHEN kind = 'manual_charge' THEN amount > 0 ELSE amount <= 0 END),
+    UNIQUE (bill_id, kind)
+  );
+  INSERT INTO customer_entries_new (id, customer_id, created_at, kind, amount, bill_id)
+    SELECT id, customer_id, created_at, kind, amount, bill_id FROM customer_entries;
+  DROP TABLE customer_entries;
+  ALTER TABLE customer_entries_new RENAME TO customer_entries;
+  CREATE INDEX customer_entries_customer ON customer_entries (customer_id, id);
   `
 ]

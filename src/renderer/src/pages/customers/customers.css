@@ -1,0 +1,64 @@
+.split.customer-columns {
+  grid-template-columns: minmax(270px, 4fr) minmax(380px, 6fr);
+}
+.customer-directory,
+.customer-account {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+.search-box.customer-search {
+  flex: none;
+  max-width: none;
+  margin: 14px;
+}
+.customer-account {
+  gap: 14px;
+  padding: 18px;
+}
+.customer-account-head,
+.customer-balance {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.customer-account-head > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.customer-account-head .btn {
+  flex-shrink: 0;
+}
+.customer-balance {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--primary-soft);
+  color: var(--navy-deep);
+}
+.customer-balance strong {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.customer-list tr {
+  cursor: pointer;
+}
+.customer-list tr.selected td {
+  background: var(--primary-soft);
+}
+.customer-name {
+  border: none;
+  padding: 0;
+  background: transparent;
+  color: var(--primary);
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.customer-phone,
+.customer-entry-detail {
+  display: block;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}

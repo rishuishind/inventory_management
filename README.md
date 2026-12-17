@@ -27,6 +27,11 @@ Uninstalling also keeps them.
    - For tea, samosa and anything made in the canteen: leave the barcode empty, untick
      **Track stock** and tick **Show as a quick button**. Name them however you like
      (for example `loose_tea`). Typing part of the name finds them.
+   - **Barcodes after an Excel import:** many Marg reports have no barcode column, so imported
+     items start without barcodes. That is fine: scan each product once at the counter (or in
+     Stock In), pick the item, and its barcode is saved for good. The import screen tells you when
+     no Barcode column is chosen. If a Marg export does have barcodes, import it again with the
+     Barcode column chosen: items are matched by name and the barcodes are filled in.
 3. **Backups**: Settings → Backup → **Change…** and choose a Google Drive / OneDrive folder or a
    pen drive, so a copy survives if the PC fails. The app backs up by itself every day.
 
@@ -38,13 +43,15 @@ Uninstalling also keeps them.
 | Type a name + **Enter** | Finds items without barcodes (e.g. `tea`). Arrow keys pick from the list. |
 | `3*` then scan | Adds 3 at once. |
 | **+ / −** | Change quantity of the highlighted line. **Del** removes it, **↑ ↓** move. |
-| **F12** | Pay: **F1** Cash, **F2** UPI, **F3** Card, type cash received, **Enter** saves. |
+| **F12** | Pay: **F1** Cash, **F2** UPI, **F3** Card, **F4** Credit. For cash, type the amount received. **Enter** saves. |
 | **F8** | Discount on the bill (`20` = ₹20 off, `10%` = 10% off). |
 | **F9** | Reprint the last receipt. |
-| F1–F6 | Billing, Items, Stock In, Bills, Reports, Settings. |
+| F1–F7 | Billing, Items, Stock In, Bills, Reports, Settings, Customers. |
 
-- An unknown barcode opens the New item form with the barcode filled in. Fill name and price,
-  press Enter, and it goes on the bill.
+- **A barcode the app has not seen** opens a small window: *"Which item is it?"* Type a few letters
+  of the name, press Enter, and the barcode is saved on that item and the item goes on the bill.
+  Next time that product scans by itself. If it really is a new product, press **Ctrl+N** to add
+  it (name and price, Enter).
 - Selling is never blocked when stock is zero; the line just shows "Out of stock".
 - A bill that is half done is kept even if the app or the PC shuts down.
 - **Stock In (F3)** when goods arrive. **Bills (F4)** to find, reprint or cancel a bill
@@ -53,6 +60,22 @@ Uninstalling also keeps them.
   exportable to Excel.
 - Text too small? Settings → **Text size on screen**.
 - On some laptops the F-keys need the **Fn** key held down.
+
+## Customer credit (udhaar)
+
+- Open **Customers (F7) → Add customer**. Enter the name and, if available, their phone number. If they already owe money from your notebook or Excel sheet, enter that amount as the opening balance once.
+- Scan their items as usual. Press **F12 → Credit (F4)**, choose their name and save the bill. You can also create a customer from this window. The payment screen shows what they will owe after this sale.
+- For example, if Laxmi Devi takes ₹48 of milk and later buys ₹400 on credit, her account shows ₹448 due. When she pays ₹100, open **Customers → Laxmi Devi → Record payment**. Her new balance is ₹348.
+- If items went out without a bill, open the customer's account and choose **Add credit**. Enter what they owe and an optional note, such as “Loose tea and sugar”. This adds to their balance and appears in their account history. It does not create a bill or change stock or sales reports.
+- The account history keeps each charge, repayment and cancellation. Cancelling a credit bill reverses the charge and returns the stock. If she has already paid, any excess stays on her account in her favour. Reports show credit sales separately. Repayments reduce the balance without counting as another sale.
+
+## WhatsApp receipts and reminders
+
+1. On the Windows laptop, open WhatsApp Web or the WhatsApp desktop app and link the shop’s WhatsApp account. In WhatsApp on the phone, use **Linked devices → Link a device** and scan the QR code shown on the laptop.
+2. At payment, tick **Open receipt in WhatsApp**. Enter the customer’s mobile number, or use the number filled in from their account. Choose **Save bill**. WhatsApp opens with the itemised receipt. Review it and press **Send**. For a long receipt, paste the copied text into the chat first.
+3. To share later, open **Bills (F4)**, select the bill and choose **WhatsApp receipt**. For a balance reminder, open **Customers (F7)**, select a customer with a phone number and an amount due, then choose **WhatsApp reminder** and press **Send**.
+
+Bills and accounts work offline. If Wi-Fi is down or WhatsApp says the number is unavailable, close the chat. The bill is already saved. Sharing uses WhatsApp’s free click-to-chat feature and requires no API key or subscription. WhatsApp handles the final send and delivery status. [WhatsApp’s click-to-chat guide](https://faq.whatsapp.com/5913398998672934/)
 
 ## Test checklist for the Windows laptop
 

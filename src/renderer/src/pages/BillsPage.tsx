@@ -7,9 +7,10 @@ import { useApp } from '../AppContext'
 import { useConfirm } from '../components/Confirm'
 import { DateRangePicker } from '../components/DateRangePicker'
 import { useToast } from '../components/Toast'
+import { ReceiptWhatsAppButton } from '../components/WhatsAppActions'
 import { todayRange } from '../lib/dates'
 
-const MODE_LABELS = { cash: 'Cash', upi: 'UPI', card: 'Card' }
+const MODE_LABELS = { cash: 'Cash', upi: 'UPI', card: 'Card', credit: 'Credit' }
 
 export function BillsPage() {
   const { refreshToday } = useApp()
@@ -56,7 +57,8 @@ export function BillsPage() {
       message: (
         <>
           The bill stays in the records marked <b>Cancelled</b>, is removed from sales totals, and its items go back
-          into stock. This cannot be undone.
+          into stock. {bill.paymentMode === 'credit' && <>The charge of ₹{formatMoney(bill.total)} will be
+          removed from {bill.customerName}’s account. </>}This cannot be undone.
         </>
       ),
       confirmText: 'Cancel bill',
@@ -73,8 +75,8 @@ export function BillsPage() {
     }
   }
 
-  const paid = bills.filter((b) => b.status === 'paid')
-  const paidTotal = paid.reduce((a, b) => a + b.total, 0)
+  const sales = bills.filter((b) => b.status !== 'cancelled')
+  const salesTotal = sales.reduce((a, b) => a + b.total, 0)
 
   return (
     <div className="page">
@@ -88,8 +90,8 @@ export function BillsPage() {
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find bill number (any date)" />
         </div>
         <div className="toolbar-summary">
-          <b>{plural(paid.length, 'bill')}</b> · <b>₹{formatMoney(paidTotal)}</b>
-          {bills.length > paid.length && <span className="muted"> · {bills.length - paid.length} cancelled</span>}
+          <b>{plural(sales.length, 'bill')}</b> · <b>₹{formatMoney(salesTotal)}</b>
+          {bills.length > sales.length && <span className="muted"> · {bills.length - sales.length} cancelled</span>}
         </div>
       </div>
 
@@ -108,7 +110,7 @@ export function BillsPage() {
                     <th>Bill no.</th>
                     <th>Date</th>
                     <th className="num">Items</th>
-                    <th>Paid by</th>
+                    <th>Payment</th>
                     <th className="num">Total</th>
                   </tr>
                 </thead>
@@ -140,7 +142,7 @@ export function BillsPage() {
               <p className="muted">Select a bill to see its details.</p>
             </div>
           ) : (
-            <BillDetail bill={selected} onPrint={() => void print(selected)} onCancel={() => void cancel(selected)} />
+            <BillDetail key={selected.id} bill={selected} onPrint={() => void print(selected)} onCancel={() => void cancel(selected)} />
           )}
         </aside>
       </div>
@@ -159,10 +161,13 @@ function BillDetail({ bill, onPrint, onCancel }: { bill: Bill; onPrint: () => vo
         </div>
         {bill.status === 'cancelled' ? (
           <span className="badge out">Cancelled {bill.cancelledAt ? displayDate(bill.cancelledAt) : ''}</span>
+        ) : bill.paymentMode === 'credit' ? (
+          <span className="badge low">Sold on credit</span>
         ) : (
           <span className="badge ok">Paid · {MODE_LABELS[bill.paymentMode]}</span>
         )}
       </div>
+      {bill.customerName && <p>Customer <b>{bill.customerName}</b></p>}
       <div className="table-wrap">
         <table className="table compact">
           <thead>
@@ -225,7 +230,8 @@ function BillDetail({ bill, onPrint, onCancel }: { bill: Bill; onPrint: () => vo
         <button type="button" className="btn" onClick={onPrint}>
           <Printer size={16} /> Print
         </button>
-        {bill.status === 'paid' && (
+        <ReceiptWhatsAppButton billId={bill.id} phone={bill.customerPhone} />
+        {bill.status !== 'cancelled' && (
           <button type="button" className="btn danger-outline" onClick={onCancel}>
             <Ban size={16} /> Cancel bill
           </button>

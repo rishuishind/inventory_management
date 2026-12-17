@@ -1,4 +1,4 @@
-import { FileSpreadsheet } from 'lucide-react'
+import { AlertTriangle, FileSpreadsheet } from 'lucide-react'
 import { useState } from 'react'
 import type { ImportField, ImportMapping, ImportPreview, ImportResult } from '@shared/types'
 import { api, errorMessage } from '../../api'
@@ -179,6 +179,15 @@ export function ImportDialog({ onImported, onClose }: { onImported: () => void; 
             </label>
             {missing.length > 0 && (
               <div className="form-error">Choose the column for: {missing.map((f) => f.label).join(', ')}</div>
+            )}
+            {mapping.barcode === undefined && (
+              <div className="alert">
+                <AlertTriangle size={18} className="alert-icon" />
+                <span>
+                  No Barcode column is chosen, so these items will be added without barcodes. That is fine: later,
+                  when you scan a product, the app asks which item it is, and saves the barcode for next time.
+                </span>
+              </div>
             )}
           </>
         )}

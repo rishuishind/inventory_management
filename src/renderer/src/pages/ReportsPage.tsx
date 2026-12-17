@@ -74,6 +74,7 @@ export function ReportsPage() {
               ['Cash', rupees(s.cash)],
               ['UPI', rupees(s.upi)],
               ['Card', rupees(s.card)],
+              ['Credit sales', rupees(s.credit)],
               ['Discount given', rupees(s.discount)],
               ['Sales before GST', rupees(s.taxable)],
               ['CGST', rupees(s.cgst)],
@@ -85,8 +86,8 @@ export function ReportsPage() {
           {
             name: 'Day-wise',
             rows: [
-              ['Date', 'Bills', 'Cash', 'UPI', 'Card', 'Total'],
-              ...s.days.map((d) => [displayDate(d.date), d.bills, rupees(d.cash), rupees(d.upi), rupees(d.card), rupees(d.total)])
+              ['Date', 'Bills', 'Cash', 'UPI', 'Card', 'Credit', 'Total'],
+              ...s.days.map((d) => [displayDate(d.date), d.bills, rupees(d.cash), rupees(d.upi), rupees(d.card), rupees(d.credit), rupees(d.total)])
             ]
           }
         ], toast)
@@ -188,6 +189,7 @@ function SummaryView({ s }: { s: SalesSummary }) {
         <Stat label="Cash" value={`₹${formatMoney(s.cash)}`} />
         <Stat label="UPI" value={`₹${formatMoney(s.upi)}`} />
         <Stat label="Card" value={`₹${formatMoney(s.card)}`} />
+        <Stat label="Credit sales" value={`₹${formatMoney(s.credit)}`} />
         <Stat label="GST collected" value={`₹${formatMoney(s.cgst + s.sgst)}`} sub={`CGST ${formatMoney(s.cgst)} · SGST ${formatMoney(s.sgst)}`} />
         <Stat label="Discount given" value={`₹${formatMoney(s.discount)}`} />
         <Stat label="Profit (approx.)" value={`₹${formatMoney(profit)}`} sub="Sales before GST minus cost price" />
@@ -203,6 +205,7 @@ function SummaryView({ s }: { s: SalesSummary }) {
                 <th className="num">Cash</th>
                 <th className="num">UPI</th>
                 <th className="num">Card</th>
+                <th className="num">Credit</th>
                 <th className="num">Total</th>
               </tr>
             </thead>
@@ -214,6 +217,7 @@ function SummaryView({ s }: { s: SalesSummary }) {
                   <td className="num">{formatMoney(d.cash)}</td>
                   <td className="num">{formatMoney(d.upi)}</td>
                   <td className="num">{formatMoney(d.card)}</td>
+                  <td className="num">{formatMoney(d.credit)}</td>
                   <td className="num strong">{formatMoney(d.total)}</td>
                 </tr>
               ))}

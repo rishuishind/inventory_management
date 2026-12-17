@@ -7,6 +7,7 @@ import { previewHtml, printHtml } from './printing'
 import { receiptHtml, sampleBill } from './receipt'
 import { backupDatabase, inspectBackup } from './services/backup'
 import { cancelBill, createBill, getBill, lastBill, listBills } from './services/bills'
+import { addCustomerCredit, customerHistory, getCustomer, listCustomers, repayCustomer, saveCustomer } from './services/customers'
 import { writeWorkbook } from './services/exporter'
 import { previewImport, runImport } from './services/importer'
 import {
@@ -18,11 +19,13 @@ import {
   quickItems,
   removeItem,
   saveItem,
-  searchItems
+  searchItems,
+  setItemBarcode
 } from './services/items'
 import { createPurchase, getPurchase, listPurchases, recentSuppliers } from './services/purchases'
 import { gstReport, itemSales, salesSummary, stockReport, todayStats } from './services/reports'
 import { getSettings, saveSettings } from './services/settings'
+import { openWhatsApp, receiptMessage, reminderMessage } from './whatsapp'
 import { stockHistory } from './services/stock'
 
 export interface AppContext {
@@ -61,9 +64,19 @@ export function createApi(ctx: AppContext): Api {
   }
 
   return {
+    customers: {
+      list: (q) => listCustomers(db(), q),
+      get: (id) => getCustomer(db(), id),
+      save: (input) => saveCustomer(db(), input),
+      history: (id) => customerHistory(db(), id),
+      addCredit: (id, amount, note) => addCustomerCredit(db(), id, amount, note),
+      repay: (id, amount) => repayCustomer(db(), id, amount)
+    },
     items: {
       lookup: (code) => lookupBarcode(db(), code),
       search: (q, limit) => searchItems(db(), q, limit),
+      searchWithoutBarcode: (q, limit) => searchItems(db(), q, limit, { withoutBarcode: true }),
+      setBarcode: (id, barcode) => setItemBarcode(db(), id, barcode),
       list: (query) => listItems(db(), query),
       get: (id) => getItem(db(), id),
       save: (input) => saveItem(db(), input),
@@ -85,6 +98,18 @@ export function createApi(ctx: AppContext): Api {
         const bill = getBill(db(), id)
         if (!bill) throw new Error('Bill not found')
         return printBill(bill)
+      }
+    },
+    whatsapp: {
+      receipt: (id, phone) => {
+        const bill = getBill(db(), id)
+        if (!bill) throw new Error('Bill not found')
+        return openWhatsApp(phone, receiptMessage(bill, settings()))
+      },
+      reminder: (id) => {
+        const customer = getCustomer(db(), id)
+        if (!customer) throw new Error('Customer not found')
+        return openWhatsApp(customer.phone, reminderMessage(customer.name, customer.balance, settings().shopName))
       }
     },
     purchases: {

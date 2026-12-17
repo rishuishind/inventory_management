@@ -2,7 +2,33 @@
 // Money is always stored as integer paise; quantities are numbers rounded to 3 decimals.
 
 export type GstMode = 'regular' | 'composition' | 'none'
-export type PaymentMode = 'cash' | 'upi' | 'card'
+export type PaymentMode = 'cash' | 'upi' | 'card' | 'credit'
+
+export interface Customer {
+  id: number
+  name: string
+  phone: string
+  /** Total of ledger entries in paise. Negative means the store owes the customer. */
+  balance: number
+}
+
+export interface CustomerInput {
+  id?: number
+  name: string
+  phone: string
+  /** Existing debt from the shop's records, only when creating an account. */
+  openingBalance?: number
+}
+
+export interface CustomerEntry {
+  id: number
+  createdAt: string
+  kind: 'opening' | 'sale' | 'cancel' | 'payment' | 'manual_charge'
+  amount: number
+  billId: number | null
+  billNo: string | null
+  note: string
+}
 
 export interface Item {
   id: number
@@ -64,6 +90,8 @@ export interface BillLineInput {
 }
 
 export interface BillDraft {
+  customerId?: number
+  customerPhone?: string
   lines: BillLineInput[]
   discount: number
   paymentMode: PaymentMode
@@ -88,7 +116,7 @@ export interface BillLine {
   tax: number
 }
 
-export type BillStatus = 'paid' | 'cancelled'
+export type BillStatus = 'paid' | 'credit' | 'cancelled'
 
 export interface BillSummary {
   id: number
@@ -101,6 +129,9 @@ export interface BillSummary {
 }
 
 export interface Bill extends BillSummary {
+  customerId: number | null
+  customerName: string
+  customerPhone: string
   subtotal: number
   discount: number
   taxable: number
@@ -186,6 +217,7 @@ export interface DaySales {
   cash: number
   upi: number
   card: number
+  credit: number
 }
 
 export interface SalesSummary {
@@ -201,6 +233,7 @@ export interface SalesSummary {
   cash: number
   upi: number
   card: number
+  credit: number
   /** Cost of goods sold, from the cost price recorded on each bill line. */
   cost: number
   days: DaySales[]

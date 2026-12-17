@@ -81,8 +81,12 @@ export function receiptHtml(bill: Bill, settings: Settings, options: ReceiptOpti
       </table>${bill.pricesIncludeGst ? '<div class="note">Prices include GST</div>' : ''}`
   }
 
-  const payment = [`<tr><td>Paid by ${PAYMENT_LABELS[bill.paymentMode]}</td><td class="r">${formatMoney(bill.tendered ?? bill.total)}</td></tr>`]
-  if (bill.tendered != null && bill.tendered > bill.total) {
+  const payment: string[] = []
+  if (bill.status !== 'cancelled') {
+    const label = bill.paymentMode === 'credit' ? 'Added to credit account' : `Paid by ${PAYMENT_LABELS[bill.paymentMode]}`
+    payment.push(`<tr><td>${label}</td><td class="r">${formatMoney(bill.tendered ?? bill.total)}</td></tr>`)
+  }
+  if (bill.status !== 'cancelled' && bill.tendered != null && bill.tendered > bill.total) {
     payment.push(`<tr><td>Change</td><td class="r">${formatMoney(bill.tendered - bill.total)}</td></tr>`)
   }
 
@@ -139,6 +143,7 @@ export function receiptHtml(bill: Bill, settings: Settings, options: ReceiptOpti
   ${bill.status === 'cancelled' ? '<div class="void">CANCELLED</div>' : ''}
   <table><tr><td>Bill: <b>${esc(bill.billNo)}</b></td><td class="r">${displayDate(bill.createdAt)}</td></tr></table>
   <hr>
+  ${bill.customerName ? `<div>Customer: ${esc(bill.customerName)}</div>` : ''}
   <table class="items">${itemHead}${itemRows}</table>
   <hr>
   <table>
@@ -169,6 +174,9 @@ export function sampleBill(settings: Settings): Bill {
   return {
     id: 0,
     billNo: 'TEST/1',
+    customerId: null,
+    customerPhone: '',
+    customerName: '',
     createdAt: toLocalDateTime(new Date()),
     itemCount: billLines.length,
     total,
